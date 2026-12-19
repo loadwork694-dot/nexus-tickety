@@ -15,7 +15,7 @@ export function startSlaMonitor() {
       for (const candidate of breached) {
         const updated = await Ticket.findOneAndUpdate(
           { _id: candidate._id, slaDueAt: { $lt: now }, status: { $nin: ['resolved', 'closed'] }, slaBreached: false },
-          { $set: { slaBreached: true, slaBreachedAt: now }, $inc: { escalationLevel: 1 } },
+          { $set: { slaBreached: true, slaBreachedAt: now, slaStatus: 'breached' }, $inc: { escalationLevel: 1 } },
           { new: true }
         );
         if (!updated) continue;

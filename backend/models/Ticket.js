@@ -14,6 +14,8 @@ const ticketSchema = new mongoose.Schema({
   slaDueAt: { type: Date, default: null, index: true },
   firstRespondedAt: { type: Date, default: null },
   resolvedAt: { type: Date, default: null },
+  closedAt: { type: Date, default: null },
+  slaStatus: { type: String, enum: ['no_sla', 'on_track', 'at_risk', 'met', 'breached'], default: 'no_sla', index: true },
   slaBreached: { type: Boolean, default: false, index: true },
   slaBreachedAt: { type: Date, default: null },
   escalationLevel: { type: Number, default: 0, min: 0 },

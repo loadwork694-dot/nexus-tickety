@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import Ticket from '../models/Ticket.js';
 import SlaPolicy from '../models/SlaPolicy.js';
 import RoutingRule from '../models/RoutingRule.js';
+import { serializeTickets } from '../utils/ticketSla.js';
 
 export async function dashboard(_req, res, next) {
   try {
@@ -15,7 +16,7 @@ export async function dashboard(_req, res, next) {
       User.countDocuments({ role: 'customer', isActive: true }),
       Ticket.find().populate('customerId', 'name').sort({ createdAt: -1 }).limit(8)
     ]);
-    return res.json({ stats: { total, breached, agents, customers, byStatus: Object.fromEntries(ticketsByStatus.map((row) => [row._id, row.count])) }, recent });
+    return res.json({ stats: { total, breached, agents, customers, byStatus: Object.fromEntries(ticketsByStatus.map((row) => [row._id, row.count])) }, recent: serializeTickets(recent) });
   } catch (error) {
     return next(error);
   }

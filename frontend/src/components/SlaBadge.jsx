@@ -15,20 +15,38 @@ export default function SlaBadge({ ticket }) {
     const timer = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, []);
-  if (!ticket.slaDueAt) return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">No SLA</span>;
-  const due = new Date(ticket.slaDueAt).getTime();
+  const dueAt = ticket.slaDueAt || ticket.dueAt;
+  if (!dueAt) return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">No SLA</span>;
+  const due = new Date(dueAt).getTime();
+  if (!Number.isFinite(due)) return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">No SLA</span>;
+  const terminal = ['resolved', 'closed'].includes(String(ticket.status).toLowerCase());
+  if (terminal) {
+    const finishedAt = ticket.resolvedAt || ticket.updatedAt;
+    const finishedTime = new Date(finishedAt).getTime();
+    const calculatedStatus = Number.isFinite(finishedTime) && finishedTime <= due ? 'met' : 'breached';
+    const met = ['met', 'breached'].includes(ticket.slaStatus)
+      ? ticket.slaStatus === 'met'
+      : calculatedStatus === 'met';
+    return (
+      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${met ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+        {met ? 'Met' : 'Breached'}
+      </span>
+    );
+  }
   const created = new Date(ticket.createdAt).getTime();
   const remaining = due - Date.now();
   const total = Math.max(1, due - created);
   const percentRemaining = remaining / total;
-  const color = ticket.slaBreached || remaining <= 0
+  const breached = ticket.slaBreached || remaining <= 0;
+  const atRisk = percentRemaining < 0.25;
+  const color = breached
     ? 'bg-rose-50 text-rose-700'
-    : percentRemaining < 0.25
+    : atRisk
       ? 'bg-amber-50 text-amber-700'
       : 'bg-emerald-50 text-emerald-700';
   return (
     <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${color}`}>
-      {ticket.slaBreached || remaining <= 0 ? 'Breached' : formatRemaining(remaining)}
+      {breached ? 'Breached' : atRisk ? `At risk · ${formatRemaining(remaining)}` : formatRemaining(remaining)}
     </span>
   );
 }

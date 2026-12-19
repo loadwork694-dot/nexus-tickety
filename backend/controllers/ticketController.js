@@ -8,6 +8,7 @@ import { generateTicketId } from '../utils/generateTicketId.js';
 import { sanitizeRichText } from '../utils/sanitize.js';
 import { sendEmail } from '../config/mailer.js';
 import { staffPriorityUpdateRequested } from '../utils/ticketUpdatePolicy.js';
+import { getSlaStatus, serializeTicket, serializeTickets, setTicketStatus } from '../utils/ticketSla.js';
 
 const priorities = ['low', 'medium', 'high', 'urgent'];
 const prioritySchema = z.enum(priorities);
@@ -47,7 +48,7 @@ export async function listTickets(req, res, next) {
         .sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit),
       Ticket.countDocuments(filter)
     ]);
-    return res.json({ tickets, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    return res.json({ tickets: serializeTickets(tickets), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   } catch (error) {
     return next(error);
   }
@@ -68,6 +69,8 @@ export async function createTicket(req, res, next) {
       customerId: req.user._id,
       ...defaults
     });
+    ticket.slaStatus = getSlaStatus(ticket);
+    await ticket.save();
     await Message.create({
       ticket: ticket._id,
       senderId: req.user._id,
@@ -80,7 +83,7 @@ export async function createTicket(req, res, next) {
       subject: `New ticket ${ticket.ticketId}`,
       text: `${subject}\n\n${description}`
     });
-    return res.status(201).json({ ticket });
+    return res.status(201).json({ ticket: serializeTicket(ticket) });
   } catch (error) {
     return next(error);
   }
@@ -96,7 +99,7 @@ export async function getTicket(req, res, next) {
     const messageFilter = { ticket: ticket._id };
     if (req.user.role === 'customer') messageFilter.isInternalNote = false;
     const messages = await Message.find(messageFilter).populate('senderId', 'name role').sort({ createdAt: 1 });
-    return res.json({ ticket, messages });
+    return res.json({ ticket: serializeTicket(ticket), messages });
   } catch (error) {
     return next(error);
   }
@@ -124,8 +127,9 @@ export async function addReply(req, res, next) {
     if (!parsed.data.isInternalNote && ['agent', 'manager'].includes(req.user.role) && !ticket.firstRespondedAt) {
       ticket.firstRespondedAt = new Date();
     }
-    if (req.user.role === 'customer' && ticket.status === 'resolved') ticket.status = 'open';
+    if (req.user.role === 'customer' && ticket.status === 'resolved') setTicketStatus(ticket, 'open');
     ticket.updatedAt = new Date();
+    ticket.slaStatus = getSlaStatus(ticket);
     await ticket.save();
     if (!parsed.data.isInternalNote) {
       const customer = await User.findById(ticket.customerId);
@@ -150,9 +154,7 @@ export async function updateTicket(req, res, next) {
     if (req.user.role === 'customer') {
       const parsed = z.object({ status: z.enum(['resolved', 'open']) }).safeParse(req.body);
       if (!parsed.success) return res.status(403).json({ message: 'Customers may only resolve or reopen their tickets' });
-      ticket.status = parsed.data.status;
-      if (ticket.status === 'resolved') ticket.resolvedAt = new Date();
-      if (ticket.status === 'open') ticket.resolvedAt = null;
+      setTicketStatus(ticket, parsed.data.status);
     } else {
       if (req.user.role !== 'manager' && Object.hasOwn(req.body, 'assignedAgentId')) {
         return res.status(403).json({ message: 'Only managers can change ticket assignments' });
@@ -170,12 +172,12 @@ export async function updateTicket(req, res, next) {
         ticket.assignedAgentId = agent._id;
       } else if (parsed.data.assignedAgentId === null) ticket.assignedAgentId = null;
       if (parsed.data.status) {
-        ticket.status = parsed.data.status;
-        ticket.resolvedAt = ['resolved', 'closed'].includes(parsed.data.status) ? new Date() : null;
+        setTicketStatus(ticket, parsed.data.status);
       }
     }
+    ticket.slaStatus = getSlaStatus(ticket);
     await ticket.save();
-    return res.json({ ticket });
+    return res.json({ ticket: serializeTicket(ticket) });
   } catch (error) {
     return next(error);
   }

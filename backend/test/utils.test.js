@@ -4,6 +4,7 @@ import { templateParser } from '../utils/templateParser.js';
 import { sanitizeRichText } from '../utils/sanitize.js';
 import { canAccessTicket } from '../utils/ticketAccess.js';
 import { staffPriorityUpdateRequested } from '../utils/ticketUpdatePolicy.js';
+import { getSlaStatus, setTicketStatus } from '../utils/ticketSla.js';
 
 test('templateParser replaces known variables and removes unknown values', () => {
   assert.equal(
@@ -33,4 +34,46 @@ test('only customers can set priority during creation, not in staff ticket updat
   assert.equal(staffPriorityUpdateRequested({ role: 'agent' }, { priority: 'high' }), true);
   assert.equal(staffPriorityUpdateRequested({ role: 'manager' }, { status: 'pending' }), false);
   assert.equal(staffPriorityUpdateRequested({ role: 'customer' }, { priority: 'urgent' }), false);
+});
+
+test('terminal ticket SLA status is based on resolution time, not the current time', () => {
+  const dueAt = new Date('2026-01-02T00:00:00.000Z');
+  const now = new Date('2026-12-01T00:00:00.000Z').getTime();
+  assert.equal(getSlaStatus({
+    status: 'resolved',
+    slaDueAt: dueAt,
+    resolvedAt: new Date('2026-01-01T23:59:00.000Z'),
+    updatedAt: new Date('2026-02-01T00:00:00.000Z')
+  }, now), 'met');
+  assert.equal(getSlaStatus({
+    status: 'closed',
+    slaDueAt: dueAt,
+    resolvedAt: new Date('2026-01-02T00:00:01.000Z')
+  }, now), 'breached');
+});
+
+test('terminal SLA status falls back to updatedAt when resolvedAt is missing', () => {
+  const dueAt = new Date('2026-01-02T00:00:00.000Z');
+  assert.equal(getSlaStatus({ status: 'closed', slaDueAt: dueAt, updatedAt: new Date('2026-01-01T00:00:00.000Z') }), 'met');
+  assert.equal(getSlaStatus({ status: 'resolved', slaDueAt: dueAt, updatedAt: new Date('2026-01-03T00:00:00.000Z') }), 'breached');
+});
+
+test('status transitions record terminal timestamps and clear them on reopen', () => {
+  const closedAt = new Date('2026-01-01T12:00:00.000Z');
+  const ticket = {
+    status: 'open',
+    createdAt: new Date('2026-01-01T10:00:00.000Z'),
+    slaDueAt: new Date('2026-01-01T13:00:00.000Z'),
+    resolvedAt: null,
+    closedAt: null,
+    slaBreached: false
+  };
+  setTicketStatus(ticket, 'closed', closedAt);
+  assert.equal(ticket.resolvedAt, closedAt);
+  assert.equal(ticket.closedAt, closedAt);
+  assert.equal(ticket.slaStatus, 'met');
+  setTicketStatus(ticket, 'open', new Date('2026-01-02T12:00:00.000Z'));
+  assert.equal(ticket.resolvedAt, null);
+  assert.equal(ticket.closedAt, null);
+  assert.equal(ticket.slaStatus, 'breached');
 });

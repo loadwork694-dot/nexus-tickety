@@ -24,6 +24,8 @@ Nexus Tickety is a MERN customer-support helpdesk with role-based access, ticket
 
 The database seeds initial SLA targets only when a priority has no policy: low 72h, medium 24h, high 4h, urgent 1h. Change them in **SLA policies**. Ticket assignment uses matching active routing rules; tickets without a matching configured agent remain in the unassigned queue.
 
+Ticket SLA status is computed against the current time while active and against `resolvedAt` when resolved or closed. Existing terminal tickets can be backfilled idempotently with `npm run migrate:sla-status --workspace backend`.
+
 ## Environment
 
 See [`backend/.env.example`](backend/.env.example). `CLIENT_ORIGINS` is a comma-separated origin allowlist. HTTPS `*.vercel.app` origins are accepted for preview/production deployments; set explicit `CLIENT_ORIGINS` for other hosted frontend domains. SMTP can be configured for outbound notifications. Without SMTP, email delivery is logged as unconfigured and core ticket workflows continue.

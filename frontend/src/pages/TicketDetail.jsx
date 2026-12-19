@@ -63,7 +63,7 @@ export default function TicketDetail() {
     <>
       <Link to={isStaff ? '/inbox' : '/'} className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-ink"><ArrowLeft size={16} /> Back to {isStaff ? 'inbox' : 'requests'}</Link>
       <PageHeader eyebrow={ticket.ticketId} title={ticket.subject} description={`Created ${new Date(ticket.createdAt).toLocaleString()} · ${ticket.category}${ticket.department ? ` / ${ticket.department}` : ''}`} action={<SlaBadge ticket={ticket} />} />
-      {ticket.slaBreached && <div className="mb-5 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><ShieldAlert size={17} /> This ticket has breached its service target.</div>}
+      {ticket.slaStatus === 'breached' && <div className="mb-5 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><ShieldAlert size={17} /> This ticket has breached its service target.</div>}
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div>
           <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-card sm:p-7">
